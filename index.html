@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Emergence III</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Anybody:wght@300;400;700;900&family=IBM+Plex+Mono:wght@300;400;500&display=swap');
+
+*{margin:0;padding:0;box-sizing:border-box}
+
+:root{
+  --void:#060608;--accent:#e8c547;--born:#5ec4a0;--died:#c4553a;
+  --text:#c8c2b4;--dim:rgba(200,194,180,0.3);--panel:rgba(12,12,16,0.95);
+  --border:rgba(255,255,255,0.06);
+  --zone-drum:rgba(196,85,58,0.06);--zone-bass:rgba(94,196,160,0.04);
+  --zone-chord:rgba(100,140,220,0.04);--zone-melody:rgba(232,197,71,0.04);
+}
+
+html,body{background:var(--void);color:var(--text);font-family:'IBM Plex Mono',monospace;height:100%;overflow:hidden;user-select:none}
+
+.app{display:grid;grid-template-columns:1fr 230px;grid-template-rows:auto 1fr auto;height:100vh}
+
+.header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding:0.5rem 1rem;border-bottom:1px solid var(--border);background:var(--panel);z-index:10}
+.logo{font-family:'Anybody',sans-serif;font-weight:900;font-size:1rem;letter-spacing:0.08em;color:var(--accent);text-transform:uppercase}
+.logo span{font-weight:300;color:var(--dim);margin-left:0.3rem;font-size:0.6rem}
+.hstats{display:flex;gap:1rem;font-size:0.55rem;letter-spacing:0.08em;color:var(--dim)}
+.hstats .v{color:var(--accent);font-weight:500}
+
+.canvas-area{position:relative;overflow:hidden;background:var(--void);display:flex;align-items:center;justify-content:center}
+canvas#world{display:block;cursor:crosshair}
+canvas#fx{position:absolute;pointer-events:none;mix-blend-mode:screen;opacity:0.6}
+
+.panel{background:var(--panel);border-left:1px solid var(--border);overflow-y:auto;padding:0.6rem;display:flex;flex-direction:column;gap:0.5rem;z-index:10;font-size:0.55rem}
+
+.sec{display:flex;flex-direction:column;gap:0.25rem}
+.sec-label{font-size:0.45rem;letter-spacing:0.2em;text-transform:uppercase;color:var(--dim);padding-bottom:0.15rem;border-bottom:1px solid var(--border)}
+.btn-row{display:flex;gap:0.2rem}
+.btn-grid{display:grid;grid-template-columns:1fr 1fr;gap:0.2rem}
+.btn-grid.three{grid-template-columns:1fr 1fr 1fr}
+
+button{background:rgba(255,255,255,0.03);border:1px solid var(--border);color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:0.5rem;letter-spacing:0.06em;text-transform:uppercase;padding:0.35rem 0.2rem;border-radius:2px;cursor:pointer;transition:all 0.1s;white-space:nowrap;flex:1}
+button:hover{background:rgba(232,197,71,0.08);border-color:rgba(232,197,71,0.2)}
+button.on{background:rgba(232,197,71,0.12);border-color:var(--accent);color:var(--accent)}
+button.pri{background:rgba(232,197,71,0.1);border-color:rgba(232,197,71,0.35);color:var(--accent);font-weight:500}
+button.wide{grid-column:1/-1}
+
+.sr{display:flex;flex-direction:column;gap:0.1rem}
+.sr .sh{display:flex;justify-content:space-between}
+.sr .sh .v{color:var(--accent)}
+input[type="range"]{-webkit-appearance:none;width:100%;height:2px;background:rgba(255,255,255,0.08);border-radius:1px;outline:none}
+input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:8px;height:8px;border-radius:50%;background:var(--accent);cursor:pointer}
+
+.zone-legend{display:flex;flex-direction:column;gap:0.2rem}
+.zone-item{display:flex;align-items:center;gap:0.4rem;font-size:0.5rem;color:var(--dim)}
+.zone-dot{width:8px;height:8px;border-radius:2px}
+
+.footer{grid-column:1/-1;height:50px;background:var(--panel);border-top:1px solid var(--border);display:flex;overflow:hidden}
+.footer-section{flex:1;position:relative;border-right:1px solid var(--border)}
+.footer-section:last-child{border-right:none}
+.footer-label{position:absolute;top:3px;left:6px;font-size:0.4rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--dim);z-index:2}
+canvas.fviz{width:100%;height:100%;display:block}
+
+/* Beat indicator */
+.beat-dots{display:flex;gap:3px;align-items:center}
+.bdot{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,0.08);transition:background 0.1s}
+.bdot.hit{background:var(--accent)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div class="logo">Emergence <span>III — The Composer</span></div>
+    <div class="hstats">
+      <div>gen <span class="v" id="sGen">0</span></div>
+      <div>pop <span class="v" id="sPop">0</span></div>
+      <div>bpm <span class="v" id="sBpm">219</span></div>
+      <div>key <span class="v" id="sKey">C min</span></div>
+      <div class="beat-dots" id="beatDots"></div>
+    </div>
+  </div>
+
+  <div class="canvas-area" id="canvasArea">
+    <canvas id="world"></canvas>
+    <canvas id="fx"></canvas>
+  </div>
+
+  <div class="panel">
+    <div class="sec">
+      <div class="sec-label">Transport</div>
+      <div class="btn-row">
+        <button class="pri" id="btnPlay" onclick="togglePlay()">▶ Play</button>
+        <button onclick="stepOnce()">Step</button>
+        <button onclick="clearAll()">Clear</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-label">Seed</div>
+      <div class="btn-grid">
+        <button onclick="seed('r30')">Random 30%</button>
+        <button onclick="seed('r15')">Sparse 15%</button>
+        <button onclick="seed('soup')">Primordial</button>
+        <button onclick="seed('sym')">Symmetry</button>
+        <button onclick="seed('bands')">Bands</button>
+        <button onclick="seed('city')">City</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sr">
+        <div class="sh"><span>Tempo</span><span class="v" id="vT">219 bpm</span></div>
+        <input type="range" min="60" max="400" value="219" oninput="setTempo(+this.value)">
+      </div>
+      <div class="sr">
+        <div class="sh"><span>Volume</span><span class="v" id="vV">50%</span></div>
+        <input type="range" min="0" max="100" value="50" oninput="setVol(+this.value)">
+      </div>
+      <div class="sr">
+        <div class="sh"><span>Swing</span><span class="v" id="vSw">15%</span></div>
+        <input type="range" min="0" max="80" value="15" oninput="setSwing(+this.value)">
+      </div>
+      <div class="sr">
+        <div class="sh"><span>Chaos</span><span class="v" id="vCh">5%</span></div>
+        <input type="range" min="0" max="50" value="5" oninput="setChaos(+this.value)">
+      </div>
+      <div class="sr">
+        <div class="sh"><span>Reverb</span><span class="v" id="vRv">40%</span></div>
+        <input type="range" min="0" max="100" value="40" oninput="setReverb(+this.value)">
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-label">Key</div>
+      <div class="btn-grid three">
+        <button id="kC" onclick="setKey(0)">C</button>
+        <button id="kD" onclick="setKey(2)">D</button>
+        <button id="kEb" onclick="setKey(3)">Eb</button>
+        <button id="kF" onclick="setKey(5)">F</button>
+        <button id="kG" onclick="setKey(7)">G</button>
+        <button id="kA" onclick="setKey(9)">A</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-label">Mode</div>
+      <div class="btn-grid">
+        <button class="on" id="mMin" onclick="setMode('min')">Minor</button>
+        <button id="mMaj" onclick="setMode('maj')">Major</button>
+        <button id="mDor" onclick="setMode('dor')">Dorian</button>
+        <button id="mPhr" onclick="setMode('phr')">Phrygian</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-label">Melody Voice</div>
+      <div class="btn-grid">
+        <button class="on" id="mlBell" onclick="setMelVoice('bell')">Bell</button>
+        <button id="mlPluck" onclick="setMelVoice('pluck')">Pluck</button>
+        <button id="mlKeys" onclick="setMelVoice('keys')">Keys</button>
+        <button id="mlSoft" onclick="setMelVoice('soft')">Soft</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-label">Zones (rows 0–63)</div>
+      <div class="zone-legend">
+        <div class="zone-item"><div class="zone-dot" style="background:#e8c547"></div> Melody (0–15)</div>
+        <div class="zone-item"><div class="zone-dot" style="background:#6490dc"></div> Chords (16–31)</div>
+        <div class="zone-item"><div class="zone-dot" style="background:#5ec4a0"></div> Bass (32–47)</div>
+        <div class="zone-item"><div class="zone-dot" style="background:#c4553a"></div> Drums (48–63)</div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-label">Mute</div>
+      <div class="btn-grid">
+        <button id="muMel" onclick="toggleMute('mel')">Melody</button>
+        <button id="muChd" onclick="toggleMute('chd')">Chords</button>
+        <button id="muBas" onclick="toggleMute('bas')">Bass</button>
+        <button id="muDrm" onclick="toggleMute('drm')">Drums</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="footer-section"><div class="footer-label">Melody</div><canvas class="fviz" id="vizMel"></canvas></div>
+    <div class="footer-section"><div class="footer-label">Chords</div><canvas class="fviz" id="vizChd"></canvas></div>
+    <div class="footer-section"><div class="footer-label">Bass</div><canvas class="fviz" id="vizBas"></canvas></div>
+    <div class="footer-section"><div class="footer-label">Drums</div><canvas class="fviz" id="vizDrm"></canvas></div>
+  </div>
+</div>
+
+<script>
+// =========================================================
+// EMERGENCE III — Game of Life as Composer
+// The simulation doesn't generate tones. It composes music.
+// =========================================================
+
+const N = 64;
+let grid = Array.from({length:N},()=>new Uint8Array(N));
+let prev = Array.from({length:N},()=>new Uint8Array(N));
+
+// Zones
+const ZONE = {mel:[0,16], chd:[16,32], bas:[32,48], drm:[48,64]};
+
+// State
+let playing=false, gen=0, pop=0, tempo=219, vol=0.5, swing=0.15, chaosAmt=0.05, reverbAmt=0.4;
+let rootKey=0, mode='min', melVoice='bell';
+let muted={mel:false,chd:false,bas:false,drm:false};
+let beat=0, tickId=null;
+let currentChord=[0,3,7]; // minor triad
+let bassNote=0;
+
+// Scales/modes
+const MODES={
+  min:[0,2,3,5,7,8,10],
+  maj:[0,2,4,5,7,9,11],
+  dor:[0,2,3,5,7,9,10],
+  phr:[0,1,3,5,7,8,10]
+};
+
+// Chord progressions per mode
+const PROGRESSIONS={
+  min:[[0,3,7],[5,8,0],[7,10,2],[3,7,10],[0,3,7],[5,8,0],[3,5,8],[7,10,2]],
+  maj:[[0,4,7],[5,9,0],[7,11,2],[4,7,11],[0,4,7],[5,9,0],[2,5,9],[7,11,2]],
+  dor:[[0,3,7],[5,9,0],[7,10,2],[3,7,10],[0,3,7],[2,5,9],[5,9,0],[7,10,2]],
+  phr:[[0,3,7],[1,5,8],[3,7,10],[5,8,0],[0,3,7],[1,3,7],[3,7,10],[5,8,0]]
+};
+
+const KEY_NAMES=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+const MODE_NAMES={min:'min',maj:'Maj',dor:'Dor',phr:'Phr'};
+
+// --- Audio ---
+let ac=null, master=null, comp=null, analyser=null, revNode=null, revGain=null, dryGain=null;
+// Per-zone analysers
+let anMel=null, anChd=null, anBas=null, anDrm=null;
+let gnMel=null, gnChd=null, gnBas=null, gnDrm=null;
+
+function initAudio(){
+  if(ac) return;
+  ac=new(window.AudioContext||window.webkitAudioContext)();
+
+  comp=ac.createDynamicsCompressor();
+  comp.threshold.value=-15; comp.knee.value=6; comp.ratio.value=6;
+
+  master=ac.createGain();
+  master.gain.value=vol*0.3;
+
+  analyser=ac.createAnalyser();
+  analyser.fftSize=256;
+
+  // Reverb
+  revNode=ac.createConvolver();
+  const rLen=ac.sampleRate*2;
+  const rBuf=ac.createBuffer(2,rLen,ac.sampleRate);
+  for(let ch=0;ch<2;ch++){const d=rBuf.getChannelData(ch);for(let i=0;i<rLen;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/rLen,2.2)}
+  revNode.buffer=rBuf;
+  dryGain=ac.createGain(); dryGain.gain.value=1-reverbAmt*0.4;
+  revGain=ac.createGain(); revGain.gain.value=reverbAmt;
+
+  // Zone buses
+  gnMel=ac.createGain(); gnMel.gain.value=0.7;
+  gnChd=ac.createGain(); gnChd.gain.value=0.5;
+  gnBas=ac.createGain(); gnBas.gain.value=0.8;
+  gnDrm=ac.createGain(); gnDrm.gain.value=0.7;
+  anMel=ac.createAnalyser(); anMel.fftSize=128; anMel.smoothingTimeConstant=0.8;
+  anChd=ac.createAnalyser(); anChd.fftSize=128; anChd.smoothingTimeConstant=0.8;
+  anBas=ac.createAnalyser(); anBas.fftSize=128; anBas.smoothingTimeConstant=0.8;
+  anDrm=ac.createAnalyser(); anDrm.fftSize=128; anDrm.smoothingTimeConstant=0.8;
+
+  gnMel.connect(anMel); anMel.connect(master);
+  gnChd.connect(anChd); anChd.connect(master);
+  gnBas.connect(anBas); anBas.connect(master);
+  gnDrm.connect(anDrm); anDrm.connect(master);
+
+  master.connect(dryGain); master.connect(revNode);
+  revNode.connect(revGain);
+  dryGain.connect(comp); revGain.connect(comp);
+  comp.connect(analyser); analyser.connect(ac.destination);
+}
+
+function midi2freq(m){return 440*Math.pow(2,(m-69)/12)}
+
+function scaleNote(degree){
+  const sc=MODES[mode];
+  const oct=Math.floor(degree/sc.length);
+  const idx=((degree%sc.length)+sc.length)%sc.length;
+  return rootKey+sc[idx]+oct*12;
+}
+
+// --- Synth voices ---
+function playMelody(freq,vel){
+  if(muted.mel||!ac) return;
+  const t=ac.currentTime;
+  const dur=60/tempo*0.4*(0.5+Math.random()*0.5);
+  const v=vel*0.12;
+  const pan=ac.createStereoPanner();
+  pan.pan.value=(Math.random()-0.5)*0.6;
+
+  if(melVoice==='bell'){
+    const car=ac.createOscillator(), mod=ac.createOscillator(), mg=ac.createGain(), eg=ac.createGain();
+    car.frequency.value=freq; mod.frequency.value=freq*2.76; mg.gain.value=freq*1.2;
+    car.detune.value=(Math.random()-0.5)*8;
+    mod.connect(mg); mg.connect(car.frequency); car.connect(eg); eg.connect(pan); pan.connect(gnMel);
+    eg.gain.setValueAtTime(0,t); eg.gain.linearRampToValueAtTime(v,t+0.004);
+    eg.gain.exponentialRampToValueAtTime(v*0.2,t+dur*0.5); eg.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    car.start(t); mod.start(t); car.stop(t+dur+0.05); mod.stop(t+dur+0.05);
+  } else if(melVoice==='pluck'){
+    const o=ac.createOscillator(), f=ac.createBiquadFilter(), eg=ac.createGain();
+    o.type='sawtooth'; o.frequency.value=freq; o.detune.value=(Math.random()-0.5)*10;
+    f.type='lowpass'; f.frequency.value=freq*6; f.frequency.exponentialRampToValueAtTime(freq*0.8,t+dur); f.Q.value=2;
+    o.connect(f); f.connect(eg); eg.connect(pan); pan.connect(gnMel);
+    eg.gain.setValueAtTime(v*1.4,t); eg.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.start(t); o.stop(t+dur+0.05);
+  } else if(melVoice==='keys'){
+    const o1=ac.createOscillator(), o2=ac.createOscillator(), eg=ac.createGain();
+    o1.type='triangle'; o1.frequency.value=freq;
+    o2.type='sine'; o2.frequency.value=freq*2; o2.detune.value=3;
+    const g2=ac.createGain(); g2.gain.value=0.3;
+    o1.connect(eg); o2.connect(g2); g2.connect(eg); eg.connect(pan); pan.connect(gnMel);
+    eg.gain.setValueAtTime(0,t); eg.gain.linearRampToValueAtTime(v,t+0.008);
+    eg.gain.setValueAtTime(v*0.7,t+0.05); eg.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o1.start(t); o2.start(t); o1.stop(t+dur+0.05); o2.stop(t+dur+0.05);
+  } else {
+    const o=ac.createOscillator(), eg=ac.createGain();
+    o.type='sine'; o.frequency.value=freq; o.detune.value=(Math.random()-0.5)*6;
+    o.connect(eg); eg.connect(pan); pan.connect(gnMel);
+    eg.gain.setValueAtTime(0,t); eg.gain.linearRampToValueAtTime(v*0.8,t+0.01);
+    eg.gain.exponentialRampToValueAtTime(0.0001,t+dur*1.2);
+    o.start(t); o.stop(t+dur*1.2+0.05);
+  }
+}
+
+function playChord(notes,vel){
+  if(muted.chd||!ac) return;
+  const t=ac.currentTime;
+  const dur=60/tempo*1.8;
+  notes.forEach((semi,i)=>{
+    const freq=midi2freq(48+rootKey+semi);
+    const o1=ac.createOscillator(), o2=ac.createOscillator(), eg=ac.createGain();
+    o1.type='sine'; o1.frequency.value=freq; o1.detune.value=-4;
+    o2.type='triangle'; o2.frequency.value=freq; o2.detune.value=4;
+    const mix=ac.createGain(); mix.gain.value=0.5;
+    o1.connect(eg); o2.connect(mix); mix.connect(eg); eg.connect(gnChd);
+    const v=vel*0.04;
+    eg.gain.setValueAtTime(0,t); eg.gain.linearRampToValueAtTime(v,t+0.08);
+    eg.gain.setValueAtTime(v*0.6,t+dur*0.6); eg.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o1.start(t); o2.start(t); o1.stop(t+dur+0.1); o2.stop(t+dur+0.1);
+  });
+}
+
+function playBass(semi,vel){
+  if(muted.bas||!ac) return;
+  const t=ac.currentTime;
+  const freq=midi2freq(36+rootKey+semi);
+  const dur=60/tempo*1.5;
+  const o=ac.createOscillator(), f=ac.createBiquadFilter(), eg=ac.createGain();
+  o.type='sawtooth'; o.frequency.value=freq;
+  f.type='lowpass'; f.frequency.value=300; f.Q.value=4;
+  o.connect(f); f.connect(eg); eg.connect(gnBas);
+  const v=vel*0.18;
+  eg.gain.setValueAtTime(0,t); eg.gain.linearRampToValueAtTime(v,t+0.01);
+  eg.gain.setValueAtTime(v*0.7,t+dur*0.3); eg.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.start(t); o.stop(t+dur+0.05);
+}
+
+function playKick(vel){
+  if(muted.drm||!ac) return;
+  const t=ac.currentTime;
+  const o=ac.createOscillator(), eg=ac.createGain();
+  o.type='sine'; o.frequency.setValueAtTime(150,t); o.frequency.exponentialRampToValueAtTime(40,t+0.12);
+  o.connect(eg); eg.connect(gnDrm);
+  eg.gain.setValueAtTime(vel*0.35,t); eg.gain.exponentialRampToValueAtTime(0.0001,t+0.3);
+  o.start(t); o.stop(t+0.35);
+  // Click layer
+  const n=ac.createBufferSource();
+  const nb=ac.createBuffer(1,ac.sampleRate*0.02,ac.sampleRate);
+  const nd=nb.getChannelData(0);
+  for(let i=0;i<nd.length;i++) nd[i]=(Math.random()*2-1)*Math.exp(-i/nd.length*8);
+  n.buffer=nb; const ng=ac.createGain(); ng.gain.value=vel*0.15;
+  n.connect(ng); ng.connect(gnDrm); n.start(t);
+}
+
+function playSnare(vel){
+  if(muted.drm||!ac) return;
+  const t=ac.currentTime;
+  const n=ac.createBufferSource();
+  const nb=ac.createBuffer(1,ac.sampleRate*0.12,ac.sampleRate);
+  const nd=nb.getChannelData(0);
+  for(let i=0;i<nd.length;i++) nd[i]=(Math.random()*2-1)*Math.exp(-i/nd.length*5);
+  n.buffer=nb;
+  const f=ac.createBiquadFilter(); f.type='highpass'; f.frequency.value=1500;
+  const eg=ac.createGain(); eg.gain.value=vel*0.12;
+  n.connect(f); f.connect(eg); eg.connect(gnDrm);
+  n.start(t);
+  // Body
+  const o=ac.createOscillator(), og=ac.createGain();
+  o.type='triangle'; o.frequency.value=180;
+  o.connect(og); og.connect(gnDrm);
+  og.gain.setValueAtTime(vel*0.08,t); og.gain.exponentialRampToValueAtTime(0.0001,t+0.08);
+  o.start(t); o.stop(t+0.1);
+}
+
+function playHat(vel,open){
+  if(muted.drm||!ac) return;
+  const t=ac.currentTime;
+  const n=ac.createBufferSource();
+  const dur=open?0.15:0.04;
+  const nb=ac.createBuffer(1,ac.sampleRate*dur,ac.sampleRate);
+  const nd=nb.getChannelData(0);
+  for(let i=0;i<nd.length;i++) nd[i]=(Math.random()*2-1)*Math.exp(-i/nd.length*(open?3:12));
+  n.buffer=nb;
+  const f=ac.createBiquadFilter(); f.type='highpass'; f.frequency.value=7000;
+  const eg=ac.createGain(); eg.gain.value=vel*0.06;
+  const pan=ac.createStereoPanner(); pan.pan.value=(Math.random()-0.5)*0.4;
+  n.connect(f); f.connect(eg); eg.connect(pan); pan.connect(gnDrm);
+  n.start(t);
+}
+
+// --- Zone Analysis ---
+function zoneDensity(rStart,rEnd){
+  let count=0, total=(rEnd-rStart)*N;
+  for(let r=rStart;r<rEnd;r++) for(let c=0;c<N;c++) count+=grid[r][c];
+  return count/total;
+}
+
+function zoneNewborns(rStart,rEnd){
+  const cells=[];
+  for(let r=rStart;r<rEnd;r++) for(let c=0;c<N;c++)
+    if(grid[r][c]&&!prev[r][c]) cells.push({r,c});
+  return cells;
+}
+
+function zoneAlive(rStart,rEnd){
+  const cells=[];
+  for(let r=rStart;r<rEnd;r++) for(let c=0;c<N;c++)
+    if(grid[r][c]) cells.push({r,c});
+  return cells;
+}
+
+// --- Musical Brain ---
+let chordIdx=0;
+
+function compose(){
+  if(!ac) return;
+  const beatInBar=beat%16;
+  const isDownbeat=beatInBar===0;
+  const isBackbeat=beatInBar===4||beatInBar===12;
+  const isEighth=beatInBar%2===0;
+
+  // --- DRUMS (rows 48-63) ---
+  const dDens=zoneDensity(48,64);
+  if(dDens>0.01){
+    // Kick: downbeats + density-driven fills
+    if(beatInBar===0||beatInBar===8||(dDens>0.15&&beatInBar===6)||(dDens>0.25&&beatInBar===12)){
+      playKick(0.6+dDens*0.4);
+    }
+    // Snare: backbeat
+    if(beatInBar===4||beatInBar===12||(dDens>0.2&&beatInBar===10)){
+      playSnare(0.5+dDens*0.5);
+    }
+    // Hats: driven by cell activity
+    if(isEighth&&dDens>0.05){
+      const openHat=dDens>0.2&&(beatInBar===2||beatInBar===10);
+      playHat(0.3+Math.random()*0.4,openHat);
+    }
+    // Extra hats on off-beats when dense
+    if(!isEighth&&dDens>0.18){
+      playHat(0.15+Math.random()*0.2,false);
+    }
+  }
+
+  // --- BASS (rows 32-47) ---
+  const bDens=zoneDensity(32,48);
+  if(bDens>0.02){
+    // Bass plays root of current chord on downbeats, walks on dense
+    if(beatInBar===0){
+      bassNote=currentChord[0];
+      playBass(bassNote,0.6+bDens*0.4);
+    } else if(beatInBar===8&&bDens>0.1){
+      // Fifth or third
+      playBass(currentChord[Math.random()>0.5?1:2],0.4+bDens*0.3);
+    } else if(bDens>0.2&&(beatInBar===4||beatInBar===12)){
+      // Walking bass on dense
+      const walk=currentChord[Math.floor(Math.random()*3)];
+      playBass(walk,0.3+bDens*0.2);
+    }
+  }
+
+  // --- CHORDS (rows 16-31) ---
+  const cDens=zoneDensity(16,32);
+  if(cDens>0.02){
+    // Change chord every 16 beats (1 bar at 16th notes)
+    if(isDownbeat){
+      const prog=PROGRESSIONS[mode];
+      chordIdx=(chordIdx+1)%prog.length;
+      // Density influences which progression step
+      const densityShift=Math.floor(cDens*3);
+      const idx=(chordIdx+densityShift)%prog.length;
+      currentChord=prog[idx];
+      playChord(currentChord,0.5+cDens*0.5);
+      document.getElementById('sKey').textContent=KEY_NAMES[rootKey]+' '+MODE_NAMES[mode];
+    }
+    // Rhythmic stabs when dense
+    if(cDens>0.2&&(beatInBar===6||beatInBar===14)){
+      playChord(currentChord,0.2+cDens*0.2);
+    }
+  }
+
+  // --- MELODY (rows 0-15) ---
+  const mAlive=zoneAlive(0,16);
+  const mNew=zoneNewborns(0,16);
+  if(mAlive.length>0){
+    // Melody: newborn cells in the melody zone trigger notes
+    // Column maps to scale degree, row maps to octave
+    const melNotes=mNew.length>0?mNew:mAlive.filter(()=>Math.random()<0.05);
+    // Pick up to 3 melody notes per beat
+    const chosen=melNotes.sort(()=>Math.random()-0.5).slice(0,3);
+    chosen.forEach(({r,c})=>{
+      // Map column to scale degree (0-15 cols per octave range)
+      const degree=Math.floor(c/N*14)-3; // range of ~2 octaves
+      const octaveOffset=Math.floor((16-r)/16*2); // higher rows = higher octave
+      const midi=scaleNote(degree)+60+octaveOffset*12; // base octave 5
+      // Quantize to chord tones with probability
+      let finalMidi=midi;
+      if(Math.random()<0.4){
+        // Snap to nearest chord tone
+        const chordMidis=currentChord.map(s=>s+rootKey);
+        const notePc=(midi%12+12)%12;
+        let minDist=99, closest=notePc;
+        chordMidis.forEach(cm=>{
+          const d=Math.min(Math.abs(notePc-cm),12-Math.abs(notePc-cm));
+          if(d<minDist){minDist=d;closest=cm;}
+        });
+        finalMidi=Math.floor(midi/12)*12+closest;
+      }
+      const freq=midi2freq(finalMidi);
+      const vel=0.4+Math.random()*0.6;
+      playMelody(freq,vel);
+    });
+  }
+
+  beat++;
+  updateBeatDots(beatInBar);
+}
+
+// --- Beat indicator ---
+function initBeatDots(){
+  const container=document.getElementById('beatDots');
+  container.innerHTML='';
+  for(let i=0;i<16;i++){
+    const d=document.createElement('div');
+    d.className='bdot';
+    d.id='bd'+i;
+    container.appendChild(d);
+  }
+}
+initBeatDots();
+
+function updateBeatDots(b){
+  for(let i=0;i<16;i++){
+    const d=document.getElementById('bd'+i);
+    d.classList.toggle('hit',i===b);
+  }
+}
+
+// --- Game of Life ---
+function step(){
+  for(let r=0;r<N;r++) prev[r].set(grid[r]);
+  const next=Array.from({length:N},()=>new Uint8Array(N));
+  pop=0;
+  for(let r=0;r<N;r++){
+    for(let c=0;c<N;c++){
+      let n=0;
+      for(let dr=-1;dr<=1;dr++) for(let dc=-1;dc<=1;dc++){
+        if(!dr&&!dc) continue;
+        n+=prev[(r+dr+N)%N][(c+dc+N)%N];
+      }
+      if(chaosAmt>0&&Math.random()<chaosAmt*0.01){
+        next[r][c]=prev[r][c]?0:1;
+      } else if(prev[r][c]){
+        next[r][c]=(n===2||n===3)?1:0;
+      } else {
+        next[r][c]=(n===3)?1:0;
+      }
+      pop+=next[r][c];
+    }
+  }
+  for(let r=0;r<N;r++) grid[r].set(next[r]);
+  gen++;
+}
+
+// --- Tick: interleave sim steps with musical beats ---
+function tick(){
+  // Step the simulation every 4 beats for musical phrasing
+  if(beat%4===0) step();
+  compose();
+  render();
+  updateStats();
+}
+
+function stepOnce(){initAudio();step();compose();render();updateStats();}
+
+// --- Rendering ---
+const wc=document.getElementById('world');
+const fc=document.getElementById('fx');
+const ctx=wc.getContext('2d');
+const fctx=fc.getContext('2d');
+
+function resize2(){
+  const area=document.getElementById('canvasArea').getBoundingClientRect();
+  const s=Math.floor(Math.min(area.width,area.height));
+  wc.width=s; wc.height=s; wc.style.width=s+'px'; wc.style.height=s+'px';
+  fc.width=s; fc.height=s; fc.style.width=s+'px'; fc.style.height=s+'px';
+  // Viz canvases
+  document.querySelectorAll('.fviz').forEach(c=>{c.width=c.offsetWidth*devicePixelRatio;c.height=c.offsetHeight*devicePixelRatio});
+  render();
+}
+window.addEventListener('resize',resize2);
+setTimeout(resize2,60);
+
+function render(){
+  const w=wc.width, h=wc.height;
+  const cw=w/N, ch=h/N;
+
+  ctx.fillStyle='#060608';
+  ctx.fillRect(0,0,w,h);
+
+  // Zone backgrounds
+  const zones=[
+    {s:0,e:16,color:'rgba(232,197,71,0.02)'},
+    {s:16,e:32,color:'rgba(100,140,220,0.02)'},
+    {s:32,e:48,color:'rgba(94,196,160,0.02)'},
+    {s:48,e:64,color:'rgba(196,85,58,0.02)'}
+  ];
+  zones.forEach(z=>{
+    ctx.fillStyle=z.color;
+    ctx.fillRect(0,z.s*ch,w,(z.e-z.s)*ch);
+  });
+
+  // Zone dividers
+  [16,32,48].forEach(r=>{
+    ctx.strokeStyle='rgba(255,255,255,0.04)';
+    ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(0,r*ch); ctx.lineTo(w,r*ch); ctx.stroke();
+  });
+
+  // Cells
+  for(let r=0;r<N;r++){
+    for(let c=0;c<N;c++){
+      if(grid[r][c]){
+        const x=c*cw, y=r*ch;
+        const isNew=!prev[r][c];
+        // Color by zone
+        if(r<16) ctx.fillStyle=isNew?'#fff5cc':'#e8c547'; // melody
+        else if(r<32) ctx.fillStyle=isNew?'#b0c8f0':'#6490dc'; // chords
+        else if(r<48) ctx.fillStyle=isNew?'#a0e8cc':'#5ec4a0'; // bass
+        else ctx.fillStyle=isNew?'#f0a090':'#c4553a'; // drums
+        ctx.fillRect(x+0.5,y+0.5,cw-1,ch-1);
+      } else if(prev[r][c]){
+        ctx.fillStyle='rgba(255,255,255,0.03)';
+        ctx.fillRect(c*cw+0.5,r*ch+0.5,cw-1,ch-1);
+      }
+    }
+  }
+
+  // Glow for FX canvas
+  fctx.clearRect(0,0,w,h);
+  // Only glow newborns for performance
+  for(let r=0;r<N;r++){
+    for(let c=0;c<N;c++){
+      if(grid[r][c]&&!prev[r][c]){
+        const cx2=c*cw+cw/2, cy2=r*ch+ch/2;
+        const rad=cw*2;
+        const g=fctx.createRadialGradient(cx2,cy2,0,cx2,cy2,rad);
+        if(r<16) g.addColorStop(0,'rgba(232,197,71,0.3)');
+        else if(r<32) g.addColorStop(0,'rgba(100,140,220,0.25)');
+        else if(r<48) g.addColorStop(0,'rgba(94,196,160,0.25)');
+        else g.addColorStop(0,'rgba(196,85,58,0.3)');
+        g.addColorStop(1,'rgba(0,0,0,0)');
+        fctx.fillStyle=g;
+        fctx.fillRect(cx2-rad,cy2-rad,rad*2,rad*2);
+      }
+    }
+  }
+}
+
+// --- Footer Visualizers ---
+function drawFooterViz(){
+  const pairs=[
+    [document.getElementById('vizMel'),anMel,'#e8c547'],
+    [document.getElementById('vizChd'),anChd,'#6490dc'],
+    [document.getElementById('vizBas'),anBas,'#5ec4a0'],
+    [document.getElementById('vizDrm'),anDrm,'#c4553a']
+  ];
+  pairs.forEach(([canvas,an,color])=>{
+    const c=canvas.getContext('2d');
+    const w=canvas.width, h=canvas.height;
+    c.fillStyle='rgba(6,6,8,0.85)';
+    c.fillRect(0,0,w,h);
+    if(!an) return;
+    const buf=new Uint8Array(an.frequencyBinCount);
+    an.getByteFrequencyData(buf);
+    const barW=w/buf.length;
+    for(let i=0;i<buf.length;i++){
+      const v=buf[i]/255;
+      const bh=v*h*0.85;
+      c.fillStyle=color;
+      c.globalAlpha=0.3+v*0.7;
+      c.fillRect(i*barW,h-bh,barW-0.5,bh);
+    }
+    c.globalAlpha=1;
+  });
+  requestAnimationFrame(drawFooterViz);
+}
+drawFooterViz();
+
+// --- Controls ---
+function togglePlay(){
+  initAudio();
+  playing=!playing;
+  const btn=document.getElementById('btnPlay');
+  if(playing){
+    btn.textContent='⏸ Pause'; btn.classList.add('on');
+    scheduleTick();
+  } else {
+    btn.textContent='▶ Play'; btn.classList.remove('on');
+    clearInterval(tickId);
+  }
+}
+
+function scheduleTick(){
+  clearInterval(tickId);
+  const beatMs=60/tempo*1000/4; // 16th notes
+  // Swing: delay every other 16th
+  let swingToggle=false;
+  tickId=setInterval(()=>{
+    const ms=swingToggle?beatMs*(1+swing):beatMs*(1-swing*0.5);
+    swingToggle=!swingToggle;
+    tick();
+  },beatMs);
+}
+
+function setTempo(v){tempo=v;document.getElementById('vT').textContent=v+' bpm';document.getElementById('sBpm').textContent=v;if(playing)scheduleTick()}
+function setVol(v){vol=v/100;document.getElementById('vV').textContent=v+'%';if(master)master.gain.setTargetAtTime(vol*0.3,ac.currentTime,0.05)}
+function setSwing(v){swing=v/100;document.getElementById('vSw').textContent=v+'%'}
+function setChaos(v){chaosAmt=v/100;document.getElementById('vCh').textContent=v+'%'}
+function setReverb(v){reverbAmt=v/100;document.getElementById('vRv').textContent=v+'%';if(revGain){revGain.gain.setTargetAtTime(reverbAmt,ac.currentTime,0.05);dryGain.gain.setTargetAtTime(1-reverbAmt*0.4,ac.currentTime,0.05)}}
+
+function setKey(k){
+  rootKey=k;
+  document.querySelectorAll('[id^="k"]').forEach(b=>b.classList.remove('on'));
+  const map={0:'C',2:'D',3:'Eb',5:'F',7:'G',9:'A'};
+  document.getElementById('k'+map[k]).classList.add('on');
+  document.getElementById('sKey').textContent=KEY_NAMES[k]+' '+MODE_NAMES[mode];
+}
+
+function setMode(m){
+  mode=m;
+  document.querySelectorAll('[id^="m"]').forEach(b=>b.classList.remove('on'));
+  document.getElementById('m'+m.charAt(0).toUpperCase()+m.slice(1)).classList.add('on');
+  document.getElementById('sKey').textContent=KEY_NAMES[rootKey]+' '+MODE_NAMES[mode];
+  chordIdx=0;
+}
+
+function setMelVoice(v){
+  melVoice=v;
+  document.querySelectorAll('[id^="ml"]').forEach(b=>b.classList.remove('on'));
+  document.getElementById('ml'+v.charAt(0).toUpperCase()+v.slice(1)).classList.add('on');
+}
+
+function toggleMute(zone){
+  muted[zone]=!muted[zone];
+  const map={mel:'muMel',chd:'muChd',bas:'muBas',drm:'muDrm'};
+  document.getElementById(map[zone]).classList.toggle('on',muted[zone]);
+  document.getElementById(map[zone]).style.opacity=muted[zone]?'0.4':'1';
+}
+
+function clearAll(){
+  for(let r=0;r<N;r++){grid[r].fill(0);prev[r].fill(0)}
+  gen=0;pop=0;beat=0;chordIdx=0;updateStats();render();
+}
+
+function updateStats(){
+  document.getElementById('sGen').textContent=gen;
+  document.getElementById('sPop').textContent=pop;
+}
+
+// --- Seed patterns ---
+function seed(name){
+  if(playing) togglePlay();
+  clearAll();
+  if(name==='r30'){
+    for(let r=0;r<N;r++) for(let c=0;c<N;c++) grid[r][c]=Math.random()<0.3?1:0;
+  } else if(name==='r15'){
+    for(let r=0;r<N;r++) for(let c=0;c<N;c++) grid[r][c]=Math.random()<0.15?1:0;
+  } else if(name==='soup'){
+    const s=Math.floor(N*0.35);
+    const cx=N/2,cy=N/2;
+    for(let r=Math.floor(cy-s);r<cy+s;r++) for(let c=Math.floor(cx-s);c<cx+s;c++)
+      if(r>=0&&r<N&&c>=0&&c<N) grid[r][c]=Math.random()<0.45?1:0;
+  } else if(name==='sym'){
+    for(let r=0;r<N/2;r++) for(let c=0;c<N/2;c++)
+      if(Math.random()<0.25){
+        grid[r][c]=1;grid[r][N-1-c]=1;grid[N-1-r][c]=1;grid[N-1-r][N-1-c]=1;
+      }
+  } else if(name==='bands'){
+    for(let r=0;r<N;r++) for(let c=0;c<N;c++){
+      const zone=Math.floor(r/16);
+      const density=[0.2,0.15,0.12,0.25][zone];
+      grid[r][c]=Math.random()<density?1:0;
+    }
+  } else if(name==='city'){
+    // Dense clusters
+    for(let i=0;i<12;i++){
+      const cr=Math.floor(Math.random()*N), cc=Math.floor(Math.random()*N);
+      const s=3+Math.floor(Math.random()*5);
+      for(let dr=-s;dr<=s;dr++) for(let dc=-s;dc<=s;dc++){
+        const r2=(cr+dr+N)%N, c2=(cc+dc+N)%N;
+        if(Math.random()<0.5) grid[r2][c2]=1;
+      }
+    }
+  }
+  pop=0;for(let r=0;r<N;r++) for(let c=0;c<N;c++) pop+=grid[r][c];
+  updateStats();render();
+}
+
+// --- Mouse drawing ---
+let drawing=false, drawVal=1;
+wc.addEventListener('mousedown',e=>{
+  initAudio();drawing=true;
+  const rect=wc.getBoundingClientRect();
+  const c=Math.floor((e.clientX-rect.left)/rect.width*N);
+  const r=Math.floor((e.clientY-rect.top)/rect.height*N);
+  if(r>=0&&r<N&&c>=0&&c<N){
+    drawVal=grid[r][c]?0:1;grid[r][c]=drawVal;
+    pop=0;for(let rr=0;rr<N;rr++) for(let cc=0;cc<N;cc++) pop+=grid[rr][cc];
+    updateStats();render();
+  }
+});
+wc.addEventListener('mousemove',e=>{
+  if(!drawing) return;
+  const rect=wc.getBoundingClientRect();
+  const c=Math.floor((e.clientX-rect.left)/rect.width*N);
+  const r=Math.floor((e.clientY-rect.top)/rect.height*N);
+  if(r>=0&&r<N&&c>=0&&c<N&&grid[r][c]!==drawVal){
+    grid[r][c]=drawVal;
+    pop=0;for(let rr=0;rr<N;rr++) for(let cc=0;cc<N;cc++) pop+=grid[rr][cc];
+    updateStats();render();
+  }
+});
+window.addEventListener('mouseup',()=>drawing=false);
+
+// Init
+render();updateStats();
+</script>
+</body>
+</html>
